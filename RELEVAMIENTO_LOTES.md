@@ -42,9 +42,6 @@ python3 actualizar_mercado.py --tasador ../fmv-web/data/mercado.json --lotes rel
 
 Desde diciembre de 2026 el precio de venta a estrenar ("precio_venta") sale de `--estado`, el relevamiento por estado del sitio (unidades a estrenar de verdad). El "estrenar" del relevamiento de lotes son departamentos de hasta 5 años, o sea usado de 1 a 5 años: no se usa como a estrenar. Si el relevamiento por estado del mes no pasó sus controles, a estrenar queda sin cambio y se anota en pendientes.
 
-```
-```
-
 El script baja UVA y dólar MEP solo, escribe `mercado.json` y `actualizacion_resumen.md`. Controles antes de publicar:
 - `mercado.json` tiene que seguir siendo JSON válido con los 48 barrios y las mismas claves.
 - Si hay más de 10 barrios en "Alertas" (saltos > 25 %) respecto del mes anterior, NO publicar (la primera corrida real fue la de octubre 2026: sus 19 alertas fueron contra valores estimados a mano, no contra un relevamiento): avisar a Fernando con el resumen y dejar el relevamiento en `relevamientos/AAAA-MM/`.
