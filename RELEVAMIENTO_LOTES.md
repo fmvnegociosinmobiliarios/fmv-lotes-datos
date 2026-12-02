@@ -37,7 +37,12 @@ Buscar en la web el último valor del índice MESH de costo directo de construcc
 ## 4. Correr y controlar
 
 ```bash
-python3 actualizar_mercado.py --tasador ../fmv-web/data/mercado.json --lotes relevamiento_lotes.json --mesh 1650
+python3 actualizar_mercado.py --tasador ../fmv-web/data/mercado.json --lotes relevamiento_lotes.json --estado ../fmv-web/data/relevamientos/AAAA-MM/nuevo-usado.json --mesh 1650
+```
+
+Desde diciembre de 2026 el precio de venta a estrenar ("precio_venta") sale de `--estado`, el relevamiento por estado del sitio (unidades a estrenar de verdad). El "estrenar" del relevamiento de lotes son departamentos de hasta 5 años, o sea usado de 1 a 5 años: no se usa como a estrenar. Si el relevamiento por estado del mes no pasó sus controles, a estrenar queda sin cambio y se anota en pendientes.
+
+```
 ```
 
 El script baja UVA y dólar MEP solo, escribe `mercado.json` y `actualizacion_resumen.md`. Controles antes de publicar:

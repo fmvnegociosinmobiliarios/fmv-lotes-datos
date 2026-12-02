@@ -11,6 +11,9 @@ Entradas:
   --lotes    JSON del relevamiento de a estrenar y terrenos (ver RELEVAMIENTO_LOTES.md):
              {"fecha": "2026-11-01", "barrios": {"Belgrano": {"estrenar": {"n": 38, "p25": 3100, "p50": 3400, "p75": 3900},
                                                               "lotes": {"n": 6, "lote_m2": [2200, 3100, 4800], "inc_vendible": [480, 590, 760]}}}}
+  --estado   relevamiento por estado del sitio (fmv-web data/relevamientos/AAAA-MM/nuevo-usado.json). Si está y
+             pasó sus controles, "precio_venta" (a estrenar) sale de ahí: unidades a estrenar de verdad. El
+             "estrenar" de --lotes son departamentos de hasta 5 años (usado 1-5) y solo se usa si no hay --estado.
   --mesh     costo directo MESH del mes (USD/m², obra terminada estándar-alta). Si falta, se mantiene el anterior.
 UVA y dólar MEP se bajan solos (argentinadatos.com y dolarapi.com); si fallan, se mantienen.
 
@@ -39,9 +42,18 @@ def uva_mep():
     except Exception as e: out["MEP_error"] = str(e)
     return out
 
+# Nombres que cambian entre este repo y el tasador / el relevamiento por estado.
+ALIAS = {"MONSERRAT": ["MONTSERRAT", "MONSERRAT"], "LA BOCA": ["BOCA", "LA BOCA"], "PATERNAL": ["LA PATERNAL", "PATERNAL"]}
+def nombres(b): return ALIAS.get(norm(b), [norm(b)])
+
 def buscar_usado(tasador, barrio):
     """Devuelve USD/m² de departamento usado para el barrio dentro del JSON del tasador (estructura flexible)."""
-    nb = norm(barrio)
+    for nb in nombres(barrio):
+        r = _buscar_usado(tasador, nb)
+        if r[0] is not None: return r
+    return None, None
+
+def _buscar_usado(tasador, nb):
     def walk(o, ctx):
         if isinstance(o, dict):
             for k, v in o.items():
@@ -61,7 +73,7 @@ def buscar_usado(tasador, barrio):
     return cands[0][1], cands[0][2]
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--tasador"); ap.add_argument("--lotes"); ap.add_argument("--mesh", type=float); ap.add_argument("--salida", default=os.path.join(HERE, "mercado.json")); ap.add_argument("--base", default=os.path.join(HERE, "mercado.json"))
+    ap = argparse.ArgumentParser(); ap.add_argument("--tasador"); ap.add_argument("--lotes"); ap.add_argument("--mesh", type=float); ap.add_argument("--estado"); ap.add_argument("--salida", default=os.path.join(HERE, "mercado.json")); ap.add_argument("--base", default=os.path.join(HERE, "mercado.json"))
     a = ap.parse_args()
     M = json.load(open(a.base, encoding="utf-8")); prev = json.loads(json.dumps(M))
     hoy = datetime.date.today().isoformat(); resumen = [f"# Actualización de mercado.json — {hoy}", ""]; alertas = []; pendientes = []; cambios = []
@@ -88,13 +100,23 @@ def main():
             v["usado_m2"] = [lo, hi]; n_ok += 1
         cambios.append(f"Usados actualizados desde el tasador en {n_ok} barrios")
     else: pendientes.append("Sin JSON del tasador: usados sin cambio")
-    # 3. a estrenar y lotes
+    # 3. a estrenar (relevamiento por estado) y lotes
+    E = None
+    if a.estado and os.path.exists(a.estado):
+        E = json.load(open(a.estado, encoding="utf-8"))
+        if not (E.get("controles") or {}).get("ok"): pendientes.append("Relevamiento por estado sin controles aprobados: a estrenar sin cambio"); E = None
+        else: cambios.append(f"A estrenar desde el relevamiento por estado del {E.get('fecha')}")
+    elif a.estado: pendientes.append(f"No existe {a.estado}: a estrenar sin cambio")
     if a.lotes and os.path.exists(a.lotes):
         L = json.load(open(a.lotes, encoding="utf-8")); n_e = n_l = 0
         for b, v in M["barrios"].items():
-            d = next((x for k, x in L.get("barrios", {}).items() if norm(k) == norm(b)), None)
+            d = next((x for k, x in L.get("barrios", {}).items() if norm(k) in nombres(b)), None)
             if not d: pendientes.append(f"{b}: sin relevamiento de a estrenar/lotes, se mantiene"); continue
-            e = d.get("estrenar") or {}
+            if E is not None:
+                eb = next((x for k, x in E["barrios"].items() if norm(k) in nombres(b)), {}).get("estrenar") or {}
+                e = {"n": eb.get("n", 0), "p50": eb.get("p50")} if eb.get("nivel") in ("propio", "chica") else {"n": min(eb.get("n", 0), 7), "p50": None}
+            elif a.estado: e = {}
+            else: e = d.get("estrenar") or {}
             if e.get("n", 0) >= 8 and e.get("p50"):
                 p50 = e["p50"]; nuevo = [round(p50 * 0.93, -1), round(p50 * 1.02, -1), round(p50 * 1.15, -1)]  # estándar / alto / premium sobre la mediana de publicación
                 if abs(nuevo[0] / v["precio_venta"][0] - 1) > 0.25: alertas.append(f"{b}: a estrenar salta {v['precio_venta']} → {nuevo} (n={e['n']})")
